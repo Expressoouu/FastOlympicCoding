@@ -1,16 +1,52 @@
 import sublime, sublime_plugin
 import os
+import re
+import subprocess
 from os import path
+from urllib.parse import urlparse
 from .ContestHandlers import codeforces
-try:
-	from .ContestHandlers.codeforces_submit import perform_submission
-except ImportError:
-	pass
+from .ContestHandlers import submit_server
 from .test_manager import TestManagerCommand
 from sublime import Region
 from .settings import get_tests_file_path, get_settings
 
 handlers = [codeforces]
+
+# Codeforces programTypeId by extension; override via the "cf_language_ids" setting.
+# cph-submit translates these ids for CSES too; AlgoZenith (maang.in) has its own ids.
+CF_LANGUAGE_IDS = {'.cpp': 54, '.py': 31, '.java': 87}
+ALGOZENITH_LANGUAGE_IDS = {'.cpp': 54, '.py': 71, '.java': 62}
+
+
+def on_companion_problem(data):
+	"""Competitive Companion posted a problem: create <dir>/<group>/<name>.<ext>, its tests and a url sidecar."""
+	def clean(x):
+		return re.sub(r'[^\w.-]+', '_', x).strip('_.') or 'problem'
+	if not str(data.get('url', '')).startswith('https://'):
+		raise ValueError('problem url must be https')
+	settings = get_settings()
+	base = path.expanduser(settings.get('companion_dir') or '~/contest_base/Companion')
+	folder = path.join(base, clean(data.get('group', '')), '')
+	os.makedirs(folder, exist_ok=True)
+	file = path.join(folder, clean(data['name']) + (settings.get('companion_extension') or '.cpp'))
+	if not path.exists(file):
+		open(file, 'w').close()
+	tests = [{'test': t['input'], 'correct_answers': [t['output']]} for t in data.get('tests', [])]
+	with open(get_tests_file_path(file), 'w') as f:
+		f.write(sublime.encode_value(tests, True))
+	with open(file + ':url', 'w') as f:
+		f.write(data['url'])
+	sublime.set_timeout(lambda: sublime.active_window().open_file(file))
+
+
+def plugin_loaded():
+	# settings.py loads its settings ~200ms after startup; wait for them to read the port
+	sublime.set_timeout(lambda: submit_server.start(
+		(get_settings() and get_settings().get('cph_submit_port')) or 27121, on_companion_problem), 1000)
+
+
+def plugin_unloaded():
+	submit_server.stop()
 
 
 class ContestHandlerCommand(sublime_plugin.TextCommand):
@@ -93,26 +129,35 @@ class ContestHandlerCommand(sublime_plugin.TextCommand):
 				on_cancel
 			)
 		elif action == 'submit':
-			for folder in self.view.window().folders():
-				file = path.join(folder, '_contest.sublime-settings')
-				if path.exists(file):
-					settings = sublime.decode_value(open(file).read())
-					break
+			file = self.view.file_name()
+			if not file:
+				return sublime.status_message('Submit: save the file first')
+			contest_file = path.join(path.dirname(file), '_contest.sublime-settings')
+			pid = path.splitext(path.basename(file))[0]
+			if path.exists(file + ':url'):  # standalone problem saved from Competitive Companion
+				url = open(file + ':url').read().strip()
+			elif path.exists(contest_file):  # created by Setup Contest
+				url = 'https://codeforces.com/contest/{}/problem/{}'.format(sublime.decode_value(open(contest_file).read())['contestID'], pid)
 			else:
-				print('_contest.sublime-settings is not found')
-				return
-			code = self.view.substr(Region(0, int(1e9)))
-			last = path.basename(self.view.file_name())
-			problemID = path.splitext(last)[0]
-			print('args', settings, problemID)
-			def reduce(
-					settings=settings,
-					problemID=problemID,
-					code=code,
-					username=get_settings().get('cf_username'),
-					password=get_settings().get('cf_password')):
-				perform_submission(settings['contestID'], problemID, code, {
-						'username': username, 'password': password
-					}
-				)
-			sublime.set_timeout_async(reduce, 10)
+				return sublime.status_message('Submit: no problem url (use Competitive Companion or Setup Contest)')
+			self.view.run_command('save')
+			host = urlparse(url).hostname or ''
+			if host.endswith('kattis.com'):  # not handled by cph-submit: use Kattis' own submit.py (~/.kattisrc)
+				cmd = ['python3', path.expanduser('~/.kattis/submit.py'), '-p', urlparse(url).path.rstrip('/').split('/')[-1], '-f', file]
+				def run_kattis():
+					r = subprocess.run(cmd, capture_output=True, text=True)
+					sublime.status_message('Kattis: ' + (r.stdout + r.stderr).strip().splitlines()[-1] if (r.stdout + r.stderr).strip() else 'done')
+				sublime.set_timeout_async(run_kattis)
+				return sublime.status_message('Kattis: submitting...')
+			ids = ALGOZENITH_LANGUAGE_IDS if host.endswith('maang.in') else {**CF_LANGUAGE_IDS, **(get_settings().get('cf_language_ids') or {})}
+			lang_id = ids.get(path.splitext(file)[1])
+			if lang_id is None:
+				return sublime.status_message('Submit: no language id for ' + path.splitext(file)[1])
+			submit_server.store({
+				'empty': False,
+				'url': url,
+				'problemName': pid,
+				'sourceCode': self.view.substr(Region(0, self.view.size())),
+				'languageId': lang_id
+			})
+			sublime.status_message('Submit: waiting for the cph-submit browser extension...')
