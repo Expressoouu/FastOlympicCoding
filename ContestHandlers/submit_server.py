@@ -16,9 +16,13 @@ def store(payload):
 
 
 class _Handler(BaseHTTPRequestHandler):
+	def _host_ok(self):
+		# DNS rebinding: a page on evil.com resolving to 127.0.0.1 sends Host: evil.com:<port>
+		return self.headers.get('Host') in ('127.0.0.1:%d' % self.server.server_port, 'localhost:%d' % self.server.server_port)
+
 	def do_GET(self):
 		global _pending
-		if self.headers.get('cph-submit') != 'true':
+		if not self._host_ok() or self.headers.get('cph-submit') != 'true':
 			self.send_error(404)
 			return
 		data, _pending = _pending or {'empty': True}, None  # one-shot: never submit twice
@@ -33,7 +37,7 @@ class _Handler(BaseHTTPRequestHandler):
 		# A web page can POST to localhost; browsers always send Origin on such requests, and
 		# JSON content-type forces a CORS preflight we never answer. Only the extension passes both.
 		origin = self.headers.get('Origin', '')
-		if not self.headers.get('Content-Type', '').startswith('application/json') or \
+		if not self._host_ok() or not self.headers.get('Content-Type', '').startswith('application/json') or \
 				(origin and not origin.startswith(('chrome-extension://', 'moz-extension://'))):
 			self.send_error(403)
 			return
