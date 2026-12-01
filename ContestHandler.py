@@ -14,7 +14,7 @@ handlers = [codeforces]
 
 # Codeforces programTypeId by extension; override via the "cf_language_ids" setting.
 # cph-submit translates these ids for CSES too; AlgoZenith (maang.in) has its own ids.
-CF_LANGUAGE_IDS = {'.cpp': 54, '.py': 31, '.java': 87}
+CF_LANGUAGE_IDS = {'.cpp': 89, '.py': 31, '.java': 87}
 ALGOZENITH_LANGUAGE_IDS = {'.cpp': 54, '.py': 71, '.java': 62}
 
 
@@ -54,7 +54,7 @@ class ContestHandlerCommand(sublime_plugin.TextCommand):
 		for i in range(len(_path)):
 			cur = path.join(base, path.join(*_path[:i + 1]))
 			if not path.exists(cur):
-				os.mkdir(cur)
+				os.makedirs(cur)
 		return path.join(base, path.join(*_path))
 
 	def next_problem(self, pid):
@@ -92,7 +92,7 @@ class ContestHandlerCommand(sublime_plugin.TextCommand):
 				self.init_problems(handler, contest_id, base, chr(ord(pid[0]) + 1))
 
 	def init_contest(self, handler, contest_id):
-		base = self.create_path(path.expanduser('~'), ['contest_base', handler.get_basename(), handler.get_contest_info(contest_id)['title']])
+		base = self.create_path(path.expanduser(get_settings().get('contests_base') or '~/contest_base'), [handler.get_basename(), handler.get_contest_info(contest_id)['title']])
 		sublime.run_command('new_window')
 		sublime.active_window().set_project_data({'folders': [{'path': base}]})
 		fsettings = path.join(base, '_contest.sublime-settings')

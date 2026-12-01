@@ -312,4 +312,13 @@
 			"action": "sync_opdebugs"
 		}
 	},
+
+	// Submit the current file (via the cph-submit browser extension / Kattis)
+	{
+		"keys": ["ctrl+s"],
+		"command": "contest_handler",
+		"args": {
+			"action": "submit"
+		}
+	},
 ]

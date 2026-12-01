@@ -1,6 +1,6 @@
 {
 	// enable/disable lint
-	"lint_enabled": true,
+	"lint_enabled": false,
 
 	// lint style properties
 	"lint_error_region_scope": "invalid.illegal",
@@ -8,7 +8,7 @@
 	"lint_warning_region_scope": "constant",
 
 	"algorithms_base": null,
-	"contests_base": "~",
+	"contests_base": "/Users/sonnie/Dev/Sonny-Competitive-Programming/tasks",
 
 	// run settings:
 	// "{file}": file name
@@ -19,10 +19,10 @@
 		{
 			"name": "C++",
 			"extensions": ["cpp"],
-			"compile_cmd": "g++ '{source_file}' -std=gnu++11 -o {file_name}",
+			"compile_cmd": "g++-16 '{source_file}' -std=gnu++20 -I /Users/sonnie/Dev/Sonny-Competitive-Programming -O2 -Wall -Wextra -Wshadow -DLOCAL -o {file_name}",
 			"run_cmd": "./\"{file_name}\" {args} -debug",
 
-			"lint_compile_cmd": "g++ -std=gnu++11 '{source_file}' -I '{source_file_dir}'"
+			"lint_compile_cmd": "g++-16 -std=gnu++20 '{source_file}' -I '{source_file_dir}' -I /Users/sonnie/Dev/Sonny-Competitive-Programming"
 		},
 
 		{
