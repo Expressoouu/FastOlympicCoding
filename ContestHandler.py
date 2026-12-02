@@ -18,6 +18,14 @@ CF_LANGUAGE_IDS = {'.cpp': 89, '.py': 31, '.java': 87}
 ALGOZENITH_LANGUAGE_IDS = {'.cpp': 54, '.py': 71, '.java': 62}
 
 
+def write_template(file):
+	"""Create a new source file, filled from the "template_file" setting when its extension matches."""
+	tpl = path.expanduser(get_settings().get('template_file') or '')
+	text = open(tpl).read() if path.isfile(tpl) and path.splitext(tpl)[1] == path.splitext(file)[1] else ''
+	with open(file, 'w') as f:
+		f.write(text)
+
+
 def on_companion_problem(data):
 	"""Competitive Companion posted a problem: create <dir>/<group>/<name>.<ext>, its tests and a url sidecar."""
 	def clean(x):
@@ -30,7 +38,7 @@ def on_companion_problem(data):
 	os.makedirs(folder, exist_ok=True)
 	file = path.join(folder, clean(data['name']) + (settings.get('companion_extension') or '.cpp'))
 	if not path.exists(file):
-		open(file, 'w').close()
+		write_template(file)
 	tests = [{'test': t['input'], 'correct_answers': [t['output']]} for t in data.get('tests', [])]
 	with open(get_tests_file_path(file), 'w') as f:
 		f.write(sublime.encode_value(tests, True))
@@ -66,8 +74,7 @@ class ContestHandlerCommand(sublime_plugin.TextCommand):
 		if inputs:
 			file_name = path.join(base, pid + '.cpp')
 			if not path.exists(file_name):
-				file = open(file_name, 'w')
-				file.close()
+				write_template(file_name)
 			tests = [] 
 			for i in range(len(inputs)):
 				tests.append({
